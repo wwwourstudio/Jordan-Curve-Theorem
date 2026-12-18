@@ -53,14 +53,26 @@ def Triangle.vertices (t : Triangle) : GridPt × GridPt × GridPt :=
 
 /-! ### 2. Sperner's Lemma: The Trapdoor Path-Following Algorithm -/
 
+/-- Canonical boundary-sealed Sperner 3-coloring on `[0,1]^2`:
+    - `c0`: `i < N` and `F(x).x ≥ x.x`
+    - `c1`: `j < N` and `F(x).x < x.x` and `F(x).y ≥ x.y`
+    - `c2`: otherwise
+    Boundary guarantees:
+    - Left (`i = 0`): `F(x).x ≥ 0 = x.x` -> pure `c0` (no doors).
+    - Right (`i = N`): `i < N` is false -> no `c0` (no doors).
+    - Top (`j = N`): `j < N` is false -> no `c1` (no doors).
+    - Bottom (`j = 0`): `(0,0)` is `c0`, `(N,0)` is `c1` (when `F_x(1,0) < 1`) ->
+      guaranteed `{c0, c1}` entry door! -/
 def inducedColor (N : Nat) (F : Vec2 → Vec2) (p : GridPt) : Color :=
   let nF := Float.ofNat N
   let x : Vec2 := ⟨Float.ofNat p.i / nF, Float.ofNat p.j / nF⟩
   let fx := F x
-  if p.i == 0 && fx.x <= x.x then Color.c2
-  else if fx.x > x.x then Color.c0
-  else if fx.y > x.y then Color.c1
-  else Color.c2
+  if p.i < N && fx.x >= x.x then
+    Color.c0
+  else if p.j < N && fx.y >= x.y then
+    Color.c1
+  else
+    Color.c2
 
 def isRainbow (col : GridPt → Color) (t : Triangle) : Bool :=
   let (v1, v2, v3) := t.vertices
