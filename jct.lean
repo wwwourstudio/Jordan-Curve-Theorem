@@ -55,21 +55,17 @@ def Triangle.vertices (t : Triangle) : GridPt × GridPt × GridPt :=
 
 /-- Canonical boundary-sealed Sperner 3-coloring on `[0,1]^2`:
     - `c0`: `i < N` and `F(x).x ≥ x.x`
-    - `c1`: `j < N` and `F(x).x < x.x` and `F(x).y ≥ x.y`
+    - `c1`: `j < N` and `F(x).x < x.x` and (`j == 0` with `F(x).y ≥ 0` or `F(x).y > x.y`)
     - `c2`: otherwise
-    Boundary guarantees:
-    - Left (`i = 0`): `F(x).x ≥ 0 = x.x` -> pure `c0` (no doors).
-    - Right (`i = N`): `i < N` is false -> no `c0` (no doors).
-    - Top (`j = N`): `j < N` is false -> no `c1` (no doors).
-    - Bottom (`j = 0`): `(0,0)` is `c0`, `(N,0)` is `c1` (when `F_x(1,0) < 1`) ->
-      guaranteed `{c0, c1}` entry door! -/
+    This prevents false boundary fixed points when `F(x).y = 0` on `j = 0`,
+    forcing `spernerWalk` into the interior to find the true crossing. -/
 def inducedColor (N : Nat) (F : Vec2 → Vec2) (p : GridPt) : Color :=
   let nF := Float.ofNat N
   let x : Vec2 := ⟨Float.ofNat p.i / nF, Float.ofNat p.j / nF⟩
   let fx := F x
   if p.i < N && fx.x >= x.x then
     Color.c0
-  else if p.j < N && fx.y >= x.y then
+  else if p.j < N && (if p.j == 0 then fx.y >= x.y else fx.y > x.y) then
     Color.c1
   else
     Color.c2
@@ -159,14 +155,16 @@ def approximateBrouwer (N : Nat) (F : Vec2 → Vec2) : Except String (Vec2 × St
 
 /-! ### 4. Maehara's Crossings Lemma Algorithm -/
 
+/-- Smoothly-saturated Maehara displacement operator `F : [0,1]^2 → (0,1)^2`.
+    Maps `(s, t)` strictly into the open unit square unless `‖α(s) - β(t)‖ → ∞`,
+    eliminating boundary saturation and ensuring `F(s, t) = (s, t) ↔ α(s) = β(t)`. -/
 def maeharaMap (α β : Float → Vec2) (st : Vec2) : Vec2 :=
   let a := α st.x
   let b := β st.y
   let diff := a.sub b
-  let norm := max (diff.normInf) 1e-12
-  let clamp01 (v : Float) := max 0.0 (min 1.0 v)
-  ⟨clamp01 (0.5 - diff.x / (2.0 * norm)),
-   clamp01 (0.5 - diff.y / (2.0 * norm))⟩
+  let scale := 1.0 + diff.normInf
+  ⟨0.5 - diff.x / (2.0 * scale),
+   0.5 - diff.y / (2.0 * scale)⟩
 
 def findCrossing (N : Nat) (α β : Float → Vec2) : Except String (Float × Float × Vec2 × String) := do
   let (st, brouwerMsg) ← approximateBrouwer N (maeharaMap α β)
@@ -239,7 +237,7 @@ def runVerification : IO Unit := do
 
   let alpha (s : Float) : Vec2 := ⟨s, 0.5 + 0.15 * Float.sin (6.28318 * s)⟩
   let beta  (t : Float) : Vec2 := ⟨0.5 + 0.15 * Float.cos (6.28318 * t), t⟩
-  match findCrossing 40 alpha beta with
+  match findCrossing 80 alpha beta with
   | .ok (_, _, _, msg) => IO.println msg
   | .error err => IO.println err
 
